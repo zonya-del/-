@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8" />
+<title>拋體運動模擬器 (最終修復版)</title>
+<style>
+    body {
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        background-color: #f4f4f9;
+        margin: 0;
+        padding: 0;
+        height: 100vh;
+        overflow: hidden;
+    }
+
+    .container {
+        display: flex;
+        height: 100%;
+    }
+
+    /* 左側控制面板 */
+    .controls {
+        width: 300px;
+        background: #ffffff;
+        padding: 20px;
+        border-right: 1px solid #ddd;
+        box-shadow: 2px 0 10px rgba(0,0,0,0.05);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        overflow-y: auto;
+        z-index: 20;
+    }
+
+    h2 {
+        margin: 0 0 10px 0;
+        font-size: 1.2rem;
+        color: #333;
+        text-align: center;
+        border-bottom: 2px solid #eee;
+        padding-bottom: 10px;
+    }
+
+    .control-group { margin-bottom: 5px; }
+
+    label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.9rem;
+        color: #555;
+        margin-bottom: 5px;
+    }
+    
+    label span { font-weight: bold; color: #007bff; }
+
+    input[type="range"] { width: 100%; cursor: pointer; }
+
+    .checkbox-group {
+        display: flex;
+        align-items: center;
+        font-size: 0.9rem;
+        color: #333;
+        margin-top: 5px;
+    }
+    .checkbox-group input { margin-right: 8px; }
+
+    .buttons {
+        display: flex;
+        gap: 10px;
+        margin-top: 10px;
+    }
+
+    button {
+        flex: 1;
+        padding: 8px;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        font-weight: bold;
+        transition: background 0.2s;
+    }
+
+    #startBtn { background-color: #28a745; color: white; }
+    #pauseBtn { background-color: #ffc107; color: #333; }
+    #resetBtn { background-color: #dc3545; color: white; }
+    button:hover { opacity: 0.9; }
+
+    /* 右側畫布區域 */
+    #canvasContainer {
+        flex: 1;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center; /* 垂直置中 */
+        padding: 10px;
+        background-color: #eef;
+        overflow: hidden;
+    }
+
+    /* 數據儀表板 */
+    .stats-panel {
+        position: absolute;
+        top: 20px;
+        left: 20px;
+        background: rgba(255, 255, 255, 0.95);
+        padding: 12px 15px;
+        border-radius: 8px;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        border: 1px solid #ddd;
+        pointer-events: auto; 
+        cursor: move; 
+        user-select: none;
+        font-size: 0.9rem;
+        line-height: 1.6;
+        z-index: 100;
+        min-width: 180px;
+    }
+    
+    .stats-panel:active {
+        box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    }
+
+    canvas {
+        background: #ffffff;
+        border: 1px solid #ccc;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        border-radius: 4px;
+        display: block; /* 防止 inline 間隙 */
+    }
+
+    #mainCanvas { margin-bottom: 10px; }
+    
+    .legend {
+        font-size: 0.8rem;
+        color: #666;
+        margin-top: 5px;
+        display: flex;
+        gap: 10px;
+    }
+    .legend-item { display: flex; align-items: center; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+</style>
+</head>
+
+<body>
+<div class="container">
+    <div class="controls">
+        <h2>參數設定</h2>
+
+        <div class="control-group">
+            <label>初速度 (m/s): <span id="velocityValue">50</span></label>
+            <input type="range" id="velocity" min="5" max="150" value="50">
+        </div>
+
+        <div class="control-group">
+            <label>仰角 (deg): <span id="angleValue">45</span></label>
+            <input type="range" id="angle" min="0" max="90" value="45">
+        </div>
+
+        <div class="control-group">
+            <label>初始高度 (m): <span id="heightValue">0</span></label>
+            <input type="range" id="height" min="0" max="100" value="0">
+        </div>
+
+        <div class="control-group">
+            <label>重力 g (m/s²): <span id="gravityValue">9.8</span></label>
+            <input type="range" id="gravity" min="1" max="20" step="0.1" value="9.8">
+        </div>
+
+        <div class="control-group">
+            <label>阻力係數 k: <span id="dragValue">0.0000</span></label>
+            <input type="range" id="drag" min="0" max="0.01" step="0.0001" value="0">
+        </div>
+
+        <div class="checkbox-group">
+            <input type="checkbox" id="showVectors" checked>
+            <label for="showVectors" style="margin:0; width:auto;">顯示速度/加速度向量</label>
+        </div>
+
+        <div class="buttons">
+            <button id="startBtn">播放</button>
+            <button id="pauseBtn">暫停</button>
+            <button id="resetBtn">重置</button>
+        </div>
+        
+        <div class="legend">
+            <div class="legend-item"><div class="dot" style="background:#28a745"></div>速度</div>
+            <div class="legend-item"><div class="dot" style="background:#fd7e14"></div>加速度</div>
+        </div>
+
+        <p style="font-size: 12px; color: #888; margin-top: 15px; line-height: 1.4;">
+            <strong>功能說明：</strong><br>
+            • 模擬數據面板可拖曳移動。<br>
+            • 採用平方阻力 $F_d = -kv^2$。<br>
+            • V-T 圖表已標示數值與格線。
+        </p>
+    </div>
+
+    <div id="canvasContainer">
+        <div id="draggableStats" class="stats-panel">
+            <div style="border-bottom:1px solid #eee; margin-bottom:5px; padding-bottom:3px; font-weight:bold; cursor:move;">
+                :: 模擬數據
+            </div>
+            最大高度 (H): <span id="statH">0.0</span> m<br>
+            水平射程 (R): <span id="statR">0.0</span> m<br>
+            飛行時間 (T): <span id="statT">0.0</span> s<br>
+            目前時間 (t): <span id="statCurrentT">0.0</span> s<br>
+            瞬時速率 (v): <span id="statCurrentV">0.0</span> m/s
+        </div>
+        <canvas id="mainCanvas"></canvas>
+        <canvas id="vtCanvas"></canvas>
+    </div>
+</div>
+
+<script>
+/* ---------------- 全域變數 ---------------- */
+const mainCanvas = document.getElementById("mainCanvas");
+const vtCanvas = document.getElementById("vtCanvas");
+const ctx = mainCanvas.getContext("2d");
+const vtCtx = vtCanvas.getContext("2d");
+
+let params = { v0: 50, angle: 45, h0: 0, g: 9.8, k: 0 };
+let path = [];   
+let stats = { H: 0, R: 0, T: 0 };
+let currentTime = 0;
+let isPaused = true;
+let animationId;
+let showVectors = true;
+let SCALE = 10; 
+const MARGIN = 40;
+
+const uiRefs = {
+    vel: document.getElementById("velocity"),
+    ang: document.getElementById("angle"),
+    h: document.getElementById("height"),
+    g: document.getElementById("gravity"),
+    k: document.getElementById("drag"),
+    chkVec: document.getElementById("showVectors"),
+    valVel: document.getElementById("velocityValue"),
+    valAng: document.getElementById("angleValue"),
+    valH: document.getElementById("heightValue"),
+    valG: document.getElementById("gravityValue"),
+    valK: document.getElementById("dragValue"),
+    statH: document.getElementById("statH"),
+    statR: document.getElementById("statR"),
+    statT: document.getElementById("statT"),
+    statCurT: document.getElementById("statCurrentT"),
+    statCurV: document.getElementById("statCurrentV")
+};
+
+/* ---------------- 事件監聽 ---------------- */
+function updateParams() {
+    params.v0 = parseFloat(uiRefs.vel.value);
+    params.angle = parseFloat(uiRefs.ang.value);
+    params.h0 = parseFloat(uiRefs.h.value);
+    params.g = parseFloat(uiRefs.g.value);
+    params.k = parseFloat(uiRefs.k.value);
+    showVectors = uiRefs.chkVec.checked;
+
+    uiRefs.valVel.textContent = params.v0;
+    uiRefs.valAng.textContent = params.angle;
+    uiRefs.valH.textContent = params.h0;
+    uiRefs.valG.textContent = params.g;
+    uiRefs.valK.textContent = params.k.toFixed(4);
+
+    resetSimulation();
+}
+
+[uiRefs.vel, uiRefs.ang, uiRefs.h, uiRefs.g, uiRefs.k].forEach(el => {
+    el.oninput = updateParams;
+});
+uiRefs.chkVec.onchange = () => { showVectors = uiRefs.chkVec.checked; draw(); };
+
+document.getElementById("startBtn").onclick = () => { isPaused = false; draw(); };
+document.getElementById("pauseBtn").onclick = () => { isPaused = true; };
+document.getElementById("resetBtn").onclick = () => { resetSimulation(); };
+
+/* ---------------- 關鍵修復：畫布縮放邏輯 ---------------- */
+window.addEventListener('resize', resizeCanvas);
+
+function resizeCanvas() {
+    const container = document.getElementById("canvasContainer");
+    if(!container) return;
+    
+    // 計算可用寬度 (扣除 padding)
+    const w = container.clientWidth - 40;
+    // 計算可用高度，分配給兩個畫布 (主畫布 65%, VT圖 30%)
+    const hTotal = container.clientHeight - 40; 
+    const hMain = Math.floor(hTotal * 0.65);
+    const hVt = Math.floor(hTotal * 0.30);
+    
+    // 明確設定寬度與高度
+    mainCanvas.width = w;
+    mainCanvas.height = Math.max(hMain, 200); // 最小高度保護
+    
+    vtCanvas.width = w;
+    vtCanvas.height = Math.max(hVt, 120);
+    
+    // 當尺寸改變，需要重新計算比例尺並重繪
+    if(path.length > 0) {
+        updateScale();
+        draw();
+    }
+}
+
+/* ---------------- 物理計算 ---------------- */
+function calcTrajectory() {
+    const dt = 0.01;
+    const rad = params.angle * Math.PI / 180;
+    
+    let vx = params.v0 * Math.cos(rad);
+    let vy = params.v0 * Math.sin(rad);
+    let x = 0;
+    let y = params.h0;
+    let t = 0;
+    let v = Math.sqrt(vx*vx + vy*vy);
+
+    let initialAx = -params.k * v * vx;
+    let initialAy = -params.g - (params.k * v * vy);
+
+    path = [];
+    path.push({ t, x, y, vx, vy, v, ax: initialAx, ay: initialAy });
+
+    let maxY = y;
+    
+    while (t < 30) { 
+        v = Math.sqrt(vx*vx + vy*vy);
+        
+        // 平方阻力計算
+        let ax = -params.k * v * vx;
+        let ay = -params.g - (params.k * v * vy);
+
+        vx += ax * dt;
+        vy += ay * dt;
+        x += vx * dt;
+        y += vy * dt;
+        t += dt;
+
+        if (y > maxY) maxY = y;
+        path.push({ t, x, y, vx, vy, v, ax, ay });
+
+        if (y <= 0) break;
+    }
+
+    stats.H = maxY;
+    stats.R = path[path.length - 1].x;
+    stats.T = path[path.length - 1].t;
+
+    uiRefs.statH.textContent = stats.H.toFixed(2);
+    uiRefs.statR.textContent = stats.R.toFixed(2);
+    uiRefs.statT.textContent = stats.T.toFixed(2);
+
+    updateScale();
+}
+
+function updateScale() {
+    // 使用實際的畫布尺寸計算
+    const availableW = mainCanvas.width - MARGIN * 2;
+    const availableH = mainCanvas.height - MARGIN * 2;
+    
+    let rangeX = Math.max(stats.R, 10); 
+    let rangeY = Math.max(stats.H, 10);
+    
+    let scaleX = availableW / rangeX;
+    let scaleY = availableH / rangeY;
+    
+    SCALE = Math.min(scaleX, scaleY);
+}
+
+/* ---------------- 繪圖函數 ---------------- */
+function draw() {
+    // 安全檢查：如果沒有路徑數據，不進行繪圖
+    if (!path || path.length === 0) return;
+
+    ctx.clearRect(0, 0, mainCanvas.width, mainCanvas.height);
+    vtCtx.clearRect(0, 0, vtCanvas.width, vtCanvas.height);
+
+    drawMainCanvas();
+    drawVTCanvas();
+
+    if (!isPaused) {
+        currentTime += 0.05; 
+        if (currentTime >= stats.T) {
+            currentTime = stats.T;
+            isPaused = true;
+        }
+        animationId = requestAnimationFrame(draw);
+    }
+    
+    uiRefs.statCurT.textContent = currentTime.toFixed(2);
+}
+
+function drawArrow(ctx, fromX, fromY, vecX, vecY, color, scaleFactor = 1) {
+    const toX = fromX + vecX * scaleFactor;
+    const toY = fromY - vecY * scaleFactor; 
+    const headlen = 8; 
+    const angle = Math.atan2(-vecY, vecX);
+
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.moveTo(fromX, fromY);
+    ctx.lineTo(toX, toY);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.fillStyle = color;
+    ctx.moveTo(toX, toY);
+    ctx.lineTo(toX - headlen * Math.cos(angle - Math.PI / 6), toY + headlen * Math.sin(angle - Math.PI / 6));
+    ctx.lineTo(toX - headlen * Math.cos(angle + Math.PI / 6), toY + headlen * Math.sin(angle + Math.PI / 6));
+    ctx.fill();
+}
+
+function drawMainCanvas() {
+    const ox = MARGIN;
+    // 使用當前畫布高度計算地面位置
+    const groundY = mainCanvas.height - MARGIN;
+
+    // 座標軸
+    ctx.beginPath();
+    ctx.strokeStyle = "#333";
+    ctx.lineWidth = 1;
+    ctx.moveTo(ox, 0); ctx.lineTo(ox, mainCanvas.height);
+    ctx.moveTo(0, groundY); ctx.lineTo(mainCanvas.width, groundY);
+    ctx.stroke();
+
+    ctx.fillStyle = "#333";
+    ctx.font = "12px Arial";
+    ctx.fillText("0", ox - 15, groundY + 15);
+    ctx.fillText("Range (m)", mainCanvas.width - 60, groundY - 5);
+
+    // 軌跡
+    ctx.beginPath();
+    ctx.strokeStyle = "#007bff";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+
+    path.forEach((p, i) => {
+        const px = ox + p.x * SCALE;
+        const py = groundY - p.y * SCALE;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 畫球
+    let currentIndex = path.findIndex(p => p.t >= currentTime);
+    if (currentIndex === -1) currentIndex = path.length - 1;
+    const p = path[currentIndex];
+
+    const bx = ox + p.x * SCALE;
+    const by = groundY - p.y * SCALE;
+
+    ctx.beginPath();
+    ctx.fillStyle = "#dc3545";
+    ctx.arc(bx, by, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    uiRefs.statCurV.textContent = p.v.toFixed(1);
+
+    if (showVectors) {
+        const velScale = 0.8; 
+        drawArrow(ctx, bx, by, p.vx, p.vy, "#28a745", velScale);
+        const accScale = 4.0; 
+        drawArrow(ctx, bx, by, p.ax, p.ay, "#fd7e14", accScale);
+    }
+}
+
+function drawVTCanvas() {
+    const w = vtCanvas.width;
+    const h = vtCanvas.height;
+    const paddingLeft = 40;
+    const paddingBottom = 30;
+    const graphW = w - paddingLeft - 20;
+    const graphH = h - paddingBottom - 20;
+    
+    const ox = paddingLeft;
+    const oy = h - paddingBottom;
+
+    const maxT = Math.ceil(Math.max(stats.T, 1));
+    let maxV = 0;
+    path.forEach(p => maxV = Math.max(maxV, p.v));
+    maxV = Math.ceil(Math.max(maxV, 10));
+
+    const scaleT = graphW / maxT;
+    const scaleV = graphH / maxV;
+
+    vtCtx.font = "10px Arial";
+    vtCtx.textAlign = "center";
+    vtCtx.textBaseline = "middle";
+    vtCtx.strokeStyle = "#e0e0e0";
+    vtCtx.fillStyle = "#666";
+    vtCtx.lineWidth = 1;
+
+    // 時間格線
+    const timeSteps = 5; 
+    for(let i=0; i<=timeSteps; i++) {
+        const val = (maxT / timeSteps) * i;
+        const px = ox + (val / maxT) * graphW;
+        vtCtx.beginPath();
+        vtCtx.moveTo(px, oy);
+        vtCtx.lineTo(px, oy - graphH);
+        vtCtx.stroke();
+        vtCtx.fillText(val.toFixed(1), px, oy + 15);
+    }
+
+    // 速度格線
+    const velSteps = 4;
+    vtCtx.textAlign = "right";
+    for(let i=0; i<=velSteps; i++) {
+        const val = (maxV / velSteps) * i;
+        const py = oy - (val / maxV) * graphH;
+        vtCtx.beginPath();
+        vtCtx.moveTo(ox, py);
+        vtCtx.lineTo(ox + graphW, py);
+        vtCtx.stroke();
+        vtCtx.fillText(Math.round(val), ox - 5, py);
+    }
+
+    // 軸線
+    vtCtx.beginPath();
+    vtCtx.strokeStyle = "#000";
+    vtCtx.lineWidth = 1;
+    vtCtx.moveTo(ox, oy - graphH); vtCtx.lineTo(ox, oy);
+    vtCtx.lineTo(ox + graphW, oy);
+    vtCtx.stroke();
+
+    vtCtx.fillStyle = "#000";
+    vtCtx.textAlign = "center";
+    vtCtx.font = "bold 11px Arial";
+    vtCtx.fillText("Time (s)", ox + graphW/2, h - 5);
+    
+    vtCtx.save();
+    vtCtx.translate(10, oy - graphH/2);
+    vtCtx.rotate(-Math.PI/2);
+    vtCtx.fillText("Velocity (m/s)", 0, 0);
+    vtCtx.restore();
+
+    // 曲線
+    vtCtx.beginPath();
+    vtCtx.strokeStyle = "#28a745";
+    vtCtx.lineWidth = 2;
+
+    path.forEach((p, i) => {
+        const px = ox + p.t * scaleT;
+        const py = oy - p.v * scaleV;
+        if (i === 0) vtCtx.moveTo(px, py);
+        else vtCtx.lineTo(px, py);
+    });
+    vtCtx.stroke();
+
+    // 點
+    let currentIndex = path.findIndex(p => p.t >= currentTime);
+    if (currentIndex === -1) currentIndex = path.length - 1;
+    const p = path[currentIndex];
+
+    const cx = ox + p.t * scaleT;
+    const cy = oy - p.v * scaleV;
+
+    vtCtx.beginPath();
+    vtCtx.fillStyle = "#dc3545";
+    vtCtx.arc(cx, cy, 4, 0, Math.PI * 2);
+    vtCtx.fill();
+}
+
+/* ---------------- 拖曳視窗 ---------------- */
+function makeDraggable(elmnt) {
+  let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
+  elmnt.onmousedown = dragMouseDown;
+
+  function dragMouseDown(e) {
+    e = e || window.event;
+    e.preventDefault();
+    pos3 = e.clientX;
+    pos4 = e.clientY;
+    document.onmouseup = closeDragElement;
+    document.onmousemove = elementDrag;
+  }
+
+  function elementDrag(e) {
+    e = e || window.event;
+    e.preventDefault();
+    pos1 = pos3 - e.clientX;
+    pos2 = pos4 - e.clientY;
+    pos3 = e.clientX;
+    pos4 = e.clientY;
+    
+    let newTop = elmnt.offsetTop - pos2;
+    let newLeft = elmnt.offsetLeft - pos1;
+    
+    const container = document.getElementById("canvasContainer");
+    const maxW = container.clientWidth - elmnt.offsetWidth;
+    const maxH = container.clientHeight - elmnt.offsetHeight;
+    
+    if (newTop < 0) newTop = 0;
+    if (newLeft < 0) newLeft = 0;
+    if (newTop > maxH) newTop = maxH;
+    if (newLeft > maxW) newLeft = maxW;
+
+    elmnt.style.top = newTop + "px";
+    elmnt.style.left = newLeft + "px";
+  }
+
+  function closeDragElement() {
+    document.onmouseup = null;
+    document.onmousemove = null;
+  }
+}
+makeDraggable(document.getElementById("draggableStats"));
+
+function resetSimulation() {
+    isPaused = true;
+    currentTime = 0;
+    cancelAnimationFrame(animationId);
+    calcTrajectory();
+    draw();
+}
+
+// 初始化
+resizeCanvas(); 
+resetSimulation();
+</script>
+</body>
+</html>
